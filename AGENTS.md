@@ -2,7 +2,7 @@
 
 ## Latest audit
 
-2026-12-19 UTC | Full read-only repository audit at `3b7a0f5baba60a16dd3ed17d348e8839b21b76dd`; frozen consumer review, not full renderer qualification | Audit model: Astra 6.3 High | Remediation pending; fix model: N/A.
+2026-12-19 UTC | [Full read-only repository audit](https://github.com/vycorporation/attribute-styling-rs/pull/27) at `3b7a0f5baba60a16dd3ed17d348e8839b21b76dd`; frozen consumer review, not full renderer qualification | Audit model: Astra 6.3 High | Remediation pending; fix model: N/A.
 
 Read this file before changing attribute, filtering, classification, ramp,
 visual-channel, resolved-plan, or consumer-boundary behavior.
