@@ -225,9 +225,10 @@ pub enum StylxError {
 struct CimFixedColorRamp {
     #[serde(rename = "type")]
     kind: String,
-    #[serde(rename = "colorSpace")]
+    #[serde(rename = "colorSpace", default, deserialize_with = "present_value")]
     color_space: Option<CimDefaultRgbColorSpace>,
     colors: Vec<CimRgbColor>,
+    #[serde(default, deserialize_with = "present_value")]
     arrangement: Option<String>,
 }
 
@@ -236,7 +237,7 @@ struct CimFixedColorRamp {
 struct CimRgbColor {
     #[serde(rename = "type")]
     kind: String,
-    #[serde(rename = "colorSpace")]
+    #[serde(rename = "colorSpace", default, deserialize_with = "present_value")]
     color_space: Option<CimDefaultRgbColorSpace>,
     values: Vec<f64>,
 }
@@ -247,6 +248,15 @@ struct CimDefaultRgbColorSpace {
     #[serde(rename = "type")]
     kind: String,
     url: String,
+}
+
+// Optional CIM fields may be omitted, but an explicit null is not a CIM value.
+fn present_value<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// Reads the supported fixed RGB ramp subset from a caller-provided `.stylx`.
@@ -301,7 +311,7 @@ fn validate_file(path: &Path) -> Result<(), StylxError> {
 
 fn validate_items_schema(connection: &Connection) -> Result<(), StylxError> {
     let mut statement = connection
-        .prepare("PRAGMA table_info('ITEMS')")
+        .prepare("PRAGMA table_xinfo('ITEMS')")
         .map_err(database_error)?;
     let columns = statement
         .query_map([], |row| {
@@ -309,6 +319,7 @@ fn validate_items_schema(connection: &Connection) -> Result<(), StylxError> {
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
                 row.get::<_, i64>(5)?,
+                row.get::<_, i64>(6)?,
             ))
         })
         .map_err(database_error)?
@@ -317,7 +328,7 @@ fn validate_items_schema(connection: &Connection) -> Result<(), StylxError> {
     let expected = EXPECTED_ITEMS_COLUMNS
         .iter()
         .map(|(name, data_type, primary_key)| {
-            ((*name).to_owned(), (*data_type).to_owned(), *primary_key)
+            ((*name).to_owned(), (*data_type).to_owned(), *primary_key, 0)
         })
         .collect::<Vec<_>>();
     if columns != expected {

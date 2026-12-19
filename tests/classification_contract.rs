@@ -525,3 +525,94 @@ fn nonzero_subnormal_interval_width_keeps_interior_bounds_inside_range() {
         );
     }
 }
+
+#[test]
+fn representable_cuts_keep_inclusive_boundary_assignments() {
+    for (values, classifier, class_at_cut, cut) in [
+        (
+            vec![0.0, 61.0_f64.next_down(), 61.0, 61.0_f64.next_up(), 122.0],
+            Classifier::EqualInterval { classes: 14 },
+            6,
+            61.0,
+        ),
+        (
+            vec![0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0],
+            Classifier::StandardDeviation { classes: 2 },
+            0,
+            1.0,
+        ),
+    ] {
+        let plan = resolve_style(
+            &records(&values),
+            &viridis(Classification::Numeric {
+                attribute: "length".to_owned(),
+                classifier,
+            }),
+        )
+        .unwrap();
+        assert_eq!(plan.classes()[class_at_cut].upper_bound(), Some(cut));
+        assert_eq!(plan.assignments()[2].class_index(), Some(class_at_cut));
+        if class_at_cut == 6 {
+            assert_eq!(plan.assignments()[1].class_index(), Some(6));
+            assert_eq!(plan.assignments()[3].class_index(), Some(7));
+        } else {
+            assert_eq!(plan.assignments()[4].class_index(), Some(0));
+            assert_eq!(plan.assignments()[5].class_index(), Some(1));
+        }
+    }
+}
+
+#[test]
+fn tightly_spaced_manual_bounds_round_trip_through_json_text() {
+    let plan = resolve_style(
+        &records(&[1.0, 1.000_000_000_000_000_7, 1.000_000_000_000_000_9]),
+        &viridis(Classification::Numeric {
+            attribute: "length".to_owned(),
+            classifier: Classifier::Manual {
+                upper_bounds: vec![1.000_000_000_000_000_7, 1.000_000_000_000_000_9],
+            },
+        }),
+    )
+    .unwrap();
+    let encoded = serde_json::to_vec(&plan).unwrap();
+    let decoded: attribute_styling::ResolvedStylePlan = serde_json::from_slice(&encoded).unwrap();
+    assert_eq!(decoded, plan);
+}
+
+#[test]
+fn colliding_typed_categories_have_distinct_stable_labels() {
+    let values = [
+        AttributeValue::Boolean(true),
+        AttributeValue::Text("true".into()),
+        AttributeValue::Text("text:\"true\"".into()),
+        AttributeValue::Signed(1),
+        AttributeValue::Text("signed:1".into()),
+        AttributeValue::Text("unrelated".into()),
+    ];
+    let mut rows = values
+        .into_iter()
+        .enumerate()
+        .map(|(id, value)| {
+            FeatureRecord::new(id.to_string(), BTreeMap::from([("x".into(), value)])).unwrap()
+        })
+        .collect::<Vec<_>>();
+    let spec = viridis(Classification::Categorical {
+        attribute: "x".into(),
+    });
+    let plan = resolve_style(&rows, &spec).unwrap();
+    rows.reverse();
+    let reversed = resolve_style(&rows, &spec).unwrap();
+    assert_eq!(plan.classes(), reversed.classes());
+    let labels = plan
+        .classes()
+        .iter()
+        .map(attribute_styling::StyleClass::label)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(labels.len(), 6);
+    assert!(labels.contains("true"));
+    assert!(labels.contains("text:\"true\""));
+    assert!(labels.contains("text:\"true\" (2)"));
+    assert!(labels.contains("signed:1"));
+    assert!(labels.contains("text:\"signed:1\""));
+    assert!(labels.contains("unrelated"));
+}

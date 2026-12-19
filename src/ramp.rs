@@ -325,11 +325,27 @@ impl Rgba {
 
 /// One validated custom color-ramp stop.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "UncheckedColorStop")]
 pub struct ColorStop {
     /// Position in the closed interval [0, 1].
     position: f64,
     /// Color at the stop.
     color: Rgba,
+}
+
+#[derive(Deserialize)]
+#[serde(rename = "ColorStop")]
+struct UncheckedColorStop {
+    position: f64,
+    color: Rgba,
+}
+
+impl TryFrom<UncheckedColorStop> for ColorStop {
+    type Error = StylingError;
+
+    fn try_from(stop: UncheckedColorStop) -> Result<Self, Self::Error> {
+        Self::new(stop.position, stop.color)
+    }
 }
 
 impl ColorStop {

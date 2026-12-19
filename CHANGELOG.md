@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 — Unreleased
+
+- Records the public `ContinuousNormalized`, `Jenks`, and
+  `StandardDeviation` variants added since 0.1.1. Update exhaustive matches
+  to handle them when moving from 0.1.1. The minimum supported Rust version
+  is 1.92.
+- Improves equal-interval and population-mean break precision while preserving
+  inclusive upper bounds. Distinct typed categories no longer produce
+  duplicate generated legend labels.
+- Validates deserialized custom stops and constant normalization positions.
+  JSON consumers should use `serde_json` with `float_roundtrip` when reading
+  transported plans.
+- Enforces the documented .stylx column and optional-value contracts.
+
 ## 0.1.1 — 2026-10-04
 
 Fixes the four findings from the Sol 6.1 High review of commit `bbe77cf`.

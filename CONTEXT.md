@@ -66,7 +66,7 @@ their native public types or runtime dependencies.
 2. Implement the first filter, classification, ramp, and plan contracts.
    Complete.
 3. Add independently validated pretty-break, Jenks, and standard-deviation
-   slices.
-4. Add an independent `vectorizer-rs render` adapter.
+   slices. Complete.
+4. Add an independent `vectorizer-rs render` adapter. Complete.
 5. Add Rerun integration against shared fixtures.
 6. Add skills only after an operational workflow stabilizes.
