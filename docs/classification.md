@@ -104,7 +104,9 @@ Its keys retain exact integer and finite-float identities; adjacent distinct
 binary64 values cannot merge through display rounding. Float signed zeros
 share one category, consistent with numerical equality. Type distinctions
 (signed, unsigned, float, Boolean, and text) remain part of category identity.
-Nulls receive no class or color.
+If text would have the same legend label as a non-text category, the text
+label is escaped and qualified, with a deterministic suffix when needed.
+Noncolliding labels are unchanged. Nulls receive no class or color.
 
 Continuous classification maps the observed minimum to ramp position `0`, the
 maximum to `1`, and intermediate values linearly between them. Degenerate
@@ -120,13 +122,21 @@ shape and `Deserialize` support. Deserialization rejects inconsistent counts,
 class indices, legends, bounds, selected feature identities
 or order, class colors, and null/classified/continuous assignment shapes.
 Numerical bounds must be finite, paired, ordered, and contiguous. Continuous
-positions must be finite and in `[0, 1]`. Class and legend collections are
+positions must be finite and in `[0, 1]`; a constant normalized domain
+requires position `0.5`. Custom color-stop construction and deserialization
+enforce the same finite-position contract. Class and legend collections are
 limited to 4,096 entries during deserialization, before an unbounded collection
 can be allocated.
 
 Stored labels are preserved and must agree between classes and the legend.
 They are not regenerated from decoded bounds, because a serialization format
 may round floating-point values differently from the original display text.
+
+When reading transported JSON text or bytes with `serde_json`, enable
+its `float_roundtrip` feature in the consumer. Plans validate binary64
+values and frozen colors; an inexact decimal reader can collapse adjacent
+bounds or move a ramp position across a channel-rounding boundary. This
+does not add a JSON dependency to the default library.
 
 These are structural checks on the stored plan. Original attributes and the
 style specification are not present in the plan, so deserialization cannot

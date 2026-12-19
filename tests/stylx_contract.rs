@@ -451,3 +451,48 @@ fn inspects_external_validation_style_without_mutating_it() {
         );
     }
 }
+
+#[test]
+fn items_requires_only_the_supported_columns() {
+    let fixture = TempStylx::new();
+    Connection::open(fixture.path())
+        .expect("open fixture")
+        .execute_batch("ALTER TABLE ITEMS ADD COLUMN LABEL TEXT GENERATED ALWAYS AS (NAME) VIRTUAL")
+        .expect("add ordinary computed label column");
+    assert!(matches!(
+        read_stylx(fixture.path()),
+        Err(StylxError::IncompatibleItemsSchema)
+    ));
+}
+
+#[test]
+fn omitted_optional_cim_values_are_distinct_from_explicit_nulls() {
+    let fixture = TempStylx::empty();
+    for (id, label, content) in [
+        (
+            1,
+            "omitted",
+            r#"{"type":"CIMFixedColorRamp","colors":[{"type":"CIMRGBColor","values":[10,20,30,100]}]}"#,
+        ),
+        (
+            2,
+            "null-arrangement",
+            r#"{"type":"CIMFixedColorRamp","arrangement":null,"colors":[{"type":"CIMRGBColor","values":[10,20,30,100]}]}"#,
+        ),
+        (
+            3,
+            "null-ramp-profile",
+            r#"{"type":"CIMFixedColorRamp","colorSpace":null,"colors":[{"type":"CIMRGBColor","values":[10,20,30,100]}]}"#,
+        ),
+        (
+            4,
+            "null-color-profile",
+            r#"{"type":"CIMFixedColorRamp","colors":[{"type":"CIMRGBColor","colorSpace":null,"values":[10,20,30,100]}]}"#,
+        ),
+    ] {
+        fixture.insert(id, label, content, label);
+    }
+    let catalog = read_stylx(fixture.path()).unwrap();
+    assert_eq!(catalog.ramps().len(), 1);
+    assert_eq!(catalog.unsupported_entries().len(), 3);
+}

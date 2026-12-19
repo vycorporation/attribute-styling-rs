@@ -392,3 +392,41 @@ fn adjacent_representable_sigma_values_retain_variation() {
     assert!(plan.normalization().unwrap().minimum() < plan.normalization().unwrap().maximum());
     assert!(plan.assignments()[0].ramp_position() < plan.assignments()[1].ramp_position());
 }
+
+#[test]
+fn constant_normalized_domain_rejects_non_midpoint_with_matching_color() {
+    let plan = resolve(&[Some(3.0)], json!({"kind":"observed"}), "linear");
+    let mut serialized = serde_json::to_value(&plan).unwrap();
+    serialized["assignments"][0]["ramp_position"] = json!(0.0);
+    serialized["assignments"][0]["color"] =
+        json!(plan.normalization().unwrap().sample_color(0.0).unwrap());
+    assert!(serde_json::from_value::<attribute_styling::ResolvedStylePlan>(serialized).is_err());
+}
+
+#[test]
+fn normalized_custom_ramp_round_trips_through_json_text() {
+    let rows = [0, 31, 34]
+        .into_iter()
+        .map(|x| {
+            FeatureRecord::new(
+                x.to_string(),
+                [("x".into(), AttributeValue::Signed(x))].into(),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let spec: StyleSpec = serde_json::from_value(json!({
+        "filter": null,
+        "classification": {"kind":"continuous_normalized","attribute":"x",
+            "normalization":{"domain":{"kind":"observed"},"transform":"linear"}},
+        "ramp":{"kind":"custom","stops":[
+            {"position":0.0, "color":{"red":0,"green":0,"blue":0,"alpha":255}},
+            {"position":1.0, "color":{"red":255,"green":255,"blue":255,"alpha":255}}
+        ],"reversed":false}
+    }))
+    .unwrap();
+    let plan = resolve_style(&rows, &spec).unwrap();
+    let json = serde_json::to_string(&plan).unwrap();
+    let decoded: attribute_styling::ResolvedStylePlan = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, plan);
+}

@@ -397,9 +397,29 @@ fn resolve_categorical(
         return Err(StylingError::EmptyNumericInput);
     }
     let effective = categories.len();
+    let mut reserved_labels = categories
+        .values()
+        .map(|(_, label)| label.clone())
+        .collect::<BTreeSet<_>>();
+    let scalar_labels = categories
+        .values()
+        .filter(|(value, _)| !matches!(value, AttributeValue::Text(_)))
+        .map(|(_, label)| label.clone())
+        .collect::<BTreeSet<_>>();
     let mut class_by_key = BTreeMap::new();
     let mut classes = Vec::with_capacity(effective);
-    for (index, (key, (_, label))) in categories.into_iter().enumerate() {
+    for (index, (key, (value, mut label))) in categories.into_iter().enumerate() {
+        if let AttributeValue::Text(text) = value
+            && scalar_labels.contains(&label)
+        {
+            let typed = format!("text:{text:?}");
+            label.clone_from(&typed);
+            let mut suffix = 2;
+            while !reserved_labels.insert(label.clone()) {
+                label = format!("{typed} ({suffix})");
+                suffix += 1;
+            }
+        }
         let color = ramp.sample_discrete(index, effective)?;
         class_by_key.insert(key, index);
         classes.push(StyleClass {
@@ -650,7 +670,6 @@ fn equal_interval_breaks(sorted: &[f64], classes: usize) -> Vec<f64> {
         return vec![maximum];
     }
     let span = maximum - minimum;
-    let width = span / classes as f64;
     let mut bounds = (1..=classes)
         .map(|index| {
             if index == classes {
@@ -659,10 +678,16 @@ fn equal_interval_breaks(sorted: &[f64], classes: usize) -> Vec<f64> {
                 let position = index as f64 / classes as f64;
                 // Weighted opposite-sign endpoints do not overflow, unlike span.
                 minimum * (1.0 - position) + maximum * position
-            } else if width == 0.0 || width.is_subnormal() {
-                minimum + span * (index as f64 / classes as f64)
             } else {
-                minimum + width * index as f64
+                // Do not round a per-class width and then multiply it. Use
+                // the complete numerator first when that won't overflow;
+                // otherwise scale by the complete fraction.
+                let numerator = span * index as f64;
+                if numerator.is_finite() && !span.is_subnormal() {
+                    minimum + numerator / classes as f64
+                } else {
+                    span.mul_add(index as f64 / classes as f64, minimum)
+                }
             }
         })
         .map(crate::model::canonicalize_zero)

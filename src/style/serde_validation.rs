@@ -110,6 +110,8 @@ impl TryFrom<UncheckedPlan> for ResolvedStylePlan {
     }
 }
 
+// Exact equality is intentional: the producer assigns the exact midpoint.
+#[allow(clippy::float_cmp)]
 fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
     if plan.filter_outcomes.is_empty() || plan.assignments.is_empty() {
         return Err("resolved plans require input outcomes and selected assignments");
@@ -163,9 +165,13 @@ fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
         }
         if let (Some(normalization), Some(position)) =
             (&plan.normalization, assignment.ramp_position)
-            && normalization.sample_color(position).ok() != assignment.color
         {
-            return Err("normalized assignment color must match frozen ramp");
+            if normalization.minimum() == normalization.maximum() && position != 0.5 {
+                return Err("constant-domain normalized assignments must use the midpoint");
+            }
+            if normalization.sample_color(position).ok() != assignment.color {
+                return Err("normalized assignment color must match frozen ramp");
+            }
         }
         if assignment.color.is_none() {
             continue;

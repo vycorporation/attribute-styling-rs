@@ -134,12 +134,9 @@ The first independent real-artifact check is recorded in
 
 ## Review status
 
-Last codebase review: **Sol 6.1 High**, **2026-10-04**, at commit
-[`bbe77cf`](https://github.com/vycorporation/attribute-styling-rs/commit/bbe77cf960eacf0105e69145d7b68666dd597ff1).
-Required validation passed. The review identified four findings
-involving `.stylx` UTF-8 handling, feature-record and resolved-plan
-deserialization invariants, and manual-break legend bounds. All four are
-corrected in version **0.1.1**; see [the changelog](CHANGELOG.md).
+The [latest audit and its scope](AGENTS.md#latest-audit) are recorded in
+the repository guidance. See the [changelog](CHANGELOG.md) for the
+release and compatibility history.
 
 The crate version is declared in `Cargo.toml`. Compatible fixes increment the
 patch version; breaking public API changes increment the minor version while

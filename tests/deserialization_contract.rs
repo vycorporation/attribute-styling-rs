@@ -248,3 +248,15 @@ fn numeric_round_trips_preserve_labels_across_json_float_precision() {
             .collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn color_stop_deserialization_runs_constructor_validation() {
+    let invalid = r#"{"position":1.5,"color":{"red":20,"green":30,"blue":40,"alpha":255}}"#;
+    assert!(serde_json::from_str::<attribute_styling::ColorStop>(invalid).is_err());
+    let valid =
+        attribute_styling::ColorStop::new(0.5, attribute_styling::Rgba::new(20, 30, 40, 255))
+            .unwrap();
+    let encoded = serde_json::to_string(&valid).unwrap();
+    let decoded: attribute_styling::ColorStop = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(decoded, valid);
+}

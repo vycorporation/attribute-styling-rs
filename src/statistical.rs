@@ -62,6 +62,34 @@ fn interpolate(min: f64, max: f64, t: f64) -> f64 {
     })
 }
 
+fn compensated_sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut sum = 0.0_f64;
+    let mut correction = 0.0;
+    for value in values {
+        let next = sum + value;
+        correction += if sum.abs() >= value.abs() {
+            (sum - next) + value
+        } else {
+            (value - next) + sum
+        };
+        sum = next;
+    }
+    sum + correction
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn original_mean(sorted: &[f64], min: f64, max: f64) -> f64 {
+    let count = sorted.len() as f64;
+    // A power-of-two divisor avoids rounding normal inputs on scaling.
+    let scale = sorted.len().next_power_of_two() as f64;
+    let magnitude = min.abs().max(max.abs());
+    if magnitude >= f64::MAX / scale {
+        compensated_sum(sorted.iter().map(|x| x / scale)) / (count / scale)
+    } else {
+        compensated_sum(sorted.iter().copied()) / count
+    }
+}
+
 #[allow(clippy::cast_precision_loss)]
 pub(crate) fn standard_deviation(sorted: &[f64], classes: usize) -> Result<Vec<f64>, StylingError> {
     let min = sorted[0];
@@ -78,12 +106,22 @@ pub(crate) fn standard_deviation(sorted: &[f64], classes: usize) -> Result<Vec<f
         })
     });
     let sigma = (moments.sse / moments.weight).sqrt();
+    let mean = compensated_sum(normalized.iter().copied()) / moments.weight;
+    let mean_original = original_mean(sorted, min, max);
     let mut bounds = (1..classes)
-        .map(|i| moments.mean + (i as f64 - classes as f64 / 2.0) * sigma)
-        .filter(|t| *t > 0.0 && *t < 1.0)
-        .map(|t| interpolate(min, max, t))
+        .filter_map(|i| {
+            if i * 2 == classes {
+                // Keep the center cut in input units, avoiding a second rounding
+                // from mapping the normalized population mean back to the data.
+                return Some(crate::model::canonicalize_zero(mean_original));
+            }
+            let offset = i as f64 - classes as f64 / 2.0;
+            let t = offset.mul_add(sigma, mean);
+            (t > 0.0 && t < 1.0).then(|| interpolate(min, max, t))
+        })
         .filter(|b| *b > min && *b < max)
         .collect::<Vec<_>>();
+    bounds.sort_by(f64::total_cmp);
     bounds.dedup();
     bounds.push(max);
     Ok(bounds)
