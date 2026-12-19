@@ -1,5 +1,9 @@
 # AGENTS.md - vycorporation/attribute-styling-rs
 
+## Latest audit
+
+2026-09-10 UTC | [Typed filters, classification, ramps and vectorizer-rs integration audit](https://github.com/vycorporation/attribute-styling-rs/issues/17) at 69d7bf70 | Audit model: not recorded | [Fixes merged](https://github.com/vycorporation/attribute-styling-rs/pull/18); fix model: not recorded.
+
 Read this file before changing attribute, filtering, classification, ramp,
 visual-channel, resolved-plan, or consumer-boundary behavior.
 
