@@ -1,12 +1,22 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Inspect fixed RGB ramps in a bounded, read-only `SQLite` style database.
+//! Report unsupported rows separately from failures that invalidate the whole catalog.
+
 use std::{
     collections::BTreeSet,
     fs::{self, File},
     io::Read,
+    marker::PhantomData,
     path::Path,
 };
 
-use rusqlite::{Connection, OpenFlags, Row, types::ValueRef};
-use serde::Deserialize;
+use rusqlite::{Connection, OpenFlags, Row, config::DbConfig, types::ValueRef};
+use serde::{
+    Deserialize,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
+};
 use thiserror::Error;
 
 use crate::{ColorRamp, Rgba};
@@ -220,14 +230,43 @@ pub enum StylxError {
     },
 }
 
+// Serde also accepts positional arrays for derived structs. CIM requires named
+// object members. Feed the original map to the derive so duplicate keys remain
+// visible instead of overwriting one another in an intermediate JSON value.
+struct CimObject<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for CimObject<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor<T>(PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
+            type Value = CimObject<T>;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a CIM object")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(CimObject)
+            }
+        }
+        deserializer.deserialize_map(ObjectVisitor(PhantomData))
+    }
+}
+
+#[derive(Deserialize)]
+struct CimRampType {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CimFixedColorRamp {
     #[serde(rename = "type")]
     kind: String,
     #[serde(rename = "colorSpace", default, deserialize_with = "present_value")]
-    color_space: Option<CimDefaultRgbColorSpace>,
-    colors: Vec<CimRgbColor>,
+    color_space: Option<CimObject<CimDefaultRgbColorSpace>>,
+    colors: Vec<CimObject<CimRgbColor>>,
     #[serde(default, deserialize_with = "present_value")]
     arrangement: Option<String>,
 }
@@ -238,7 +277,7 @@ struct CimRgbColor {
     #[serde(rename = "type")]
     kind: String,
     #[serde(rename = "colorSpace", default, deserialize_with = "present_value")]
-    color_space: Option<CimDefaultRgbColorSpace>,
+    color_space: Option<CimObject<CimDefaultRgbColorSpace>>,
     values: Vec<f64>,
 }
 
@@ -261,9 +300,9 @@ where
 
 /// Reads the supported fixed RGB ramp subset from a caller-provided `.stylx`.
 ///
-/// The input is opened with `SQLite`'s read-only flag after its size, header,
-/// rollback-journal mode, and exact `ITEMS` field shape pass validation.
-/// Queries are compile-time constants and no input-supplied SQL is executed.
+/// Supply a stable local file. The reader checks its size and rollback-journal
+/// header before opening it read-only. The schema, limits and catalog are read
+/// in one `SQLite` transaction using fixed queries.
 ///
 /// # Errors
 ///
@@ -274,14 +313,29 @@ where
 pub fn read_stylx(path: impl AsRef<Path>) -> Result<StylxCatalog, StylxError> {
     let path = path.as_ref();
     validate_file(path)?;
-    let connection = Connection::open_with_flags(
+    // Resolve directory aliases (including macOS /tmp) without following a
+    // replacement symlink at the final component when SQLite opens the file.
+    let path = match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => parent
+            .canonicalize()
+            .map_err(|error| StylxError::Input(error.to_string()))?
+            .join(name),
+        _ => path.to_path_buf(),
+    };
+    let mut connection = Connection::open_with_flags(
         path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )
     .map_err(database_error)?;
-    validate_items_schema(&connection)?;
-    validate_resource_bounds(&connection)?;
-    read_catalog(&connection)
+    connection
+        .set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)
+        .map_err(database_error)?;
+    let snapshot = connection.transaction().map_err(database_error)?;
+    validate_items_schema(&snapshot)?;
+    validate_resource_bounds(&snapshot)?;
+    read_catalog(&snapshot)
 }
 
 fn validate_file(path: &Path) -> Result<(), StylxError> {
@@ -353,11 +407,7 @@ fn validate_resource_bounds(connection: &Connection) -> Result<(), StylxError> {
 
     let mut statement = connection
         .prepare(
-            "SELECT ID, COALESCE(length(CAST(CATEGORY AS BLOB)), 0),
-                    COALESCE(length(CAST(NAME AS BLOB)), 0),
-                    COALESCE(length(CAST(TAGS AS BLOB)), 0),
-                    COALESCE(length(CAST(CONTENT AS BLOB)), 0),
-                    COALESCE(length(CAST(KEY AS BLOB)), 0)
+            "SELECT ID, CATEGORY, NAME, TAGS, CONTENT, KEY
              FROM ITEMS WHERE CLASS = 2 ORDER BY ID",
         )
         .map_err(database_error)?;
@@ -371,9 +421,12 @@ fn validate_resource_bounds(connection: &Connection) -> Result<(), StylxError> {
             (4, "CONTENT", MAX_CONTENT_BYTES),
             (5, "KEY", MAX_ITEM_STRING_BYTES),
         ] {
-            let observed = row.get::<_, i64>(index).map_err(database_error)?;
-            let observed = usize::try_from(observed)
-                .map_err(|error| StylxError::Database(error.to_string()))?;
+            // CAST(... AS BLOB) measures the database encoding. Inspect the
+            // borrowed UTF-8 bytes that the catalog would actually copy.
+            let observed = match row.get_ref(index).map_err(database_error)? {
+                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes.len(),
+                ValueRef::Null | ValueRef::Integer(_) | ValueRef::Real(_) => continue,
+            };
             if observed > maximum {
                 return Err(StylxError::ItemFieldTooLarge {
                     row_id,
@@ -460,18 +513,14 @@ fn parse_fixed_ramp(content: &str) -> Result<Vec<Rgba>, StylxUnsupportedReason> 
             "embedded NUL in CIM JSON".to_owned(),
         ));
     }
-    let value = serde_json::from_str::<serde_json::Value>(content)
+    let CimObject(header) = serde_json::from_str::<CimObject<CimRampType>>(content)
         .map_err(|error| StylxUnsupportedReason::MalformedCim(error.to_string()))?;
-    let kind = value
-        .get("type")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| StylxUnsupportedReason::MalformedCim("missing string type".to_owned()))?;
-    if kind != "CIMFixedColorRamp" {
-        return Err(StylxUnsupportedReason::UnsupportedRampType(kind.to_owned()));
+    if header.kind != "CIMFixedColorRamp" {
+        return Err(StylxUnsupportedReason::UnsupportedRampType(header.kind));
     }
-    let ramp = serde_json::from_value::<CimFixedColorRamp>(value)
+    let ramp = serde_json::from_str::<CimFixedColorRamp>(content)
         .map_err(|error| StylxUnsupportedReason::MalformedCim(error.to_string()))?;
-    if ramp.kind != "CIMFixedColorRamp" {
+    if ramp.kind != header.kind {
         return Err(StylxUnsupportedReason::MalformedCim(
             "inconsistent fixed ramp type".to_owned(),
         ));
@@ -498,7 +547,7 @@ fn parse_fixed_ramp(content: &str) -> Result<Vec<Rgba>, StylxUnsupportedReason> 
     ramp.colors.into_iter().map(convert_color).collect()
 }
 
-fn convert_color(color: CimRgbColor) -> Result<Rgba, StylxUnsupportedReason> {
+fn convert_color(CimObject(color): CimObject<CimRgbColor>) -> Result<Rgba, StylxUnsupportedReason> {
     if color.kind != "CIMRGBColor" {
         return Err(StylxUnsupportedReason::UnsupportedColorType(color.kind));
     }
@@ -516,9 +565,9 @@ fn convert_color(color: CimRgbColor) -> Result<Rgba, StylxUnsupportedReason> {
 }
 
 fn validate_color_space(
-    color_space: Option<&CimDefaultRgbColorSpace>,
+    color_space: Option<&CimObject<CimDefaultRgbColorSpace>>,
 ) -> Result<(), StylxUnsupportedReason> {
-    if color_space.is_none_or(|color_space| {
+    if color_space.is_none_or(|CimObject(color_space)| {
         color_space.kind == "CIMICCColorSpace" && color_space.url == "Default RGB"
     }) {
         Ok(())

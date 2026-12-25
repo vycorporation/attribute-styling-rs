@@ -1,3 +1,6 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
 //! Renderer-neutral attribute filtering, classification, color ramps, and
 //! immutable style resolution.
 //!

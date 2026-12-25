@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Check exact mixed-integer comparisons and errors in otherwise redundant Boolean operands.
+
 use std::collections::BTreeMap;
 
 use attribute_styling::{

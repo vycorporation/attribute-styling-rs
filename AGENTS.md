@@ -1,8 +1,11 @@
+<!-- Audit model: ChatGPT (GPT-6.3 Astra, Max) -->
+<!-- Audit date: 2026-12-25 -->
+
 # AGENTS.md - vycorporation/attribute-styling-rs
 
 ## Latest audit
 
-2026-12-19 UTC | [Full read-only repository audit](https://github.com/vycorporation/attribute-styling-rs/pull/27) at `3b7a0f5baba60a16dd3ed17d348e8839b21b76dd`; frozen consumer review, not full renderer qualification | Audit model: Astra 6.3 High | Fixes merged: [library #28](https://github.com/vycorporation/attribute-styling-rs/pull/28) and [renderer #30](https://github.com/vycorporation/aries-render-rs/pull/30); fix model: not recorded. No release published or consumer pins updated.
+2026-12-25 UTC | [Full source review at d923b2c](https://github.com/vycorporation/attribute-styling-rs/commit/d923b2c566d6656de27538d298f3631f961c685a) | Audit: ChatGPT (GPT-6.3 Astra, Max) | Corrections prepared, combined downstream validation pending | [Audit report](docs/audits/2026-12-25-d923b2c.md)
 
 Read this file before changing attribute, filtering, classification, ramp,
 visual-channel, resolved-plan, or consumer-boundary behavior.
@@ -67,8 +70,8 @@ Third-party palette types must remain private.
 Prefer small, maintained Rust dependencies. Review license and maintenance
 evidence before adding one.
 
-`colorous` 1.0.16 is the private Apache-2.0 implementation behind the initial
-Viridis ramp. Do not expose its types.
+`colorous` 1.0.16 is the private Apache-2.0 implementation behind the 48 named presets and the Viridis convenience variant.
+Keep its types private and preserve the exact manifest constraint for this catalog.
 
 ## Consumer boundaries
 

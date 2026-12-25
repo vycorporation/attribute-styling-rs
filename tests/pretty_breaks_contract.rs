@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Check exact reference bounds and covering behavior across the binary64 exponent range.
+
 use std::collections::BTreeMap;
 
 use attribute_styling::{

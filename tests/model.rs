@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Check finite numeric construction and typed record identity through JSON transport.
+
 use attribute_styling::{AttributeValue, FiniteF64, StylingError};
 
 #[test]

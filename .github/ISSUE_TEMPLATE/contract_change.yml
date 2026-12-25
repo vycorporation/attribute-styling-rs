@@ -1,7 +1,11 @@
+# Audit model: ChatGPT (GPT-6.3 Astra, Max)
+# Audit date: 2026-12-25
+# Record proposed semantics and the independent evidence needed to evaluate them.
+
 name: Contract change
 description: Propose a filter, classifier, ramp, channel, or plan change.
 title: "[Contract]: "
-labels: ["contract"]
+labels: ["enhancement"]
 body:
   - type: textarea
     id: need

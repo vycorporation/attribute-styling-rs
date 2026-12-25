@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Read synthetic style databases and an opt-in external fixture without modifying the input.
+
 #![cfg(feature = "stylx")]
 
 use std::{
@@ -19,18 +24,40 @@ struct TempStylx {
 }
 
 impl TempStylx {
+    fn new_file() -> Self {
+        // Reserve an owned directory before SQLite opens any database or sidecar.
+        let mut directory = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            directory.mode(0o700);
+        }
+        loop {
+            let sequence = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "attribute-styling-{}-{sequence}",
+                std::process::id()
+            ));
+            match directory.create(&path) {
+                Ok(()) => {
+                    return Self {
+                        path: path.join("fixture.stylx"),
+                    };
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => panic!("create private fixture directory: {error}"),
+            }
+        }
+    }
+
     fn empty() -> Self {
-        let sequence = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "attribute-styling-stylx-{}-{sequence}.stylx",
-            std::process::id()
-        ));
-        let connection = Connection::open(&path).expect("create synthetic stylx");
+        let fixture = Self::new_file();
+        let connection = Connection::open(fixture.path()).expect("create synthetic stylx");
         connection
             .execute_batch(include_str!("fixtures/stylx/items-schema.sql"))
             .expect("create supported schema");
         drop(connection);
-        Self { path }
+        fixture
     }
 
     fn new() -> Self {
@@ -88,8 +115,11 @@ impl Drop for TempStylx {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
         for suffix in ["-journal", "-wal", "-shm"] {
-            let _ = fs::remove_file(format!("{}{}", self.path.display(), suffix));
+            let mut sidecar = self.path.as_os_str().to_owned();
+            sidecar.push(suffix);
+            let _ = fs::remove_file(sidecar);
         }
+        let _ = fs::remove_dir(self.path.parent().unwrap());
     }
 }
 
@@ -495,4 +525,85 @@ fn omitted_optional_cim_values_are_distinct_from_explicit_nulls() {
     let catalog = read_stylx(fixture.path()).unwrap();
     assert_eq!(catalog.ramps().len(), 1);
     assert_eq!(catalog.unsupported_entries().len(), 3);
+}
+
+#[test]
+fn fixed_cim_requires_unambiguous_objects_at_every_level() {
+    let fixture = TempStylx::empty();
+    for (index, content) in [
+        r#"{"type":"CIMMultipartColorRamp","type":"CIMFixedColorRamp","colors":[{"type":"CIMRGBColor","values":[1,2,3,100]}]}"#,
+        r#"{"type":"CIMFixedColorRamp","colors":[{"type":"CIMRGBColor","values":[0,0,0,0],"values":[1,2,3,100]}]}"#,
+        r#"{"type":"CIMFixedColorRamp","colorSpace":{"type":"CIMICCColorSpace","url":"custom.icc","url":"Default RGB"},"colors":[{"type":"CIMRGBColor","values":[1,2,3,100]}]}"#,
+        r#"{"type":"CIMFixedColorRamp","colorSpace":["CIMICCColorSpace","Default RGB"],"colors":[{"type":"CIMRGBColor","values":[1,2,3,100]}]}"#,
+        r#"{"type":"CIMFixedColorRamp","colors":[["CIMRGBColor",{"type":"CIMICCColorSpace","url":"Default RGB"},[1,2,3,100]]]}"#,
+    ].into_iter().enumerate() {
+        let name = format!("ambiguous-{index}");
+        fixture.insert(i64::try_from(index).unwrap(), &name, content, &name);
+    }
+    let catalog = read_stylx(fixture.path()).unwrap();
+    assert!(catalog.ramps().is_empty(), "{:?}", catalog.ramps());
+    assert_eq!(catalog.unsupported_entries().len(), 5);
+    assert!(
+        catalog
+            .unsupported_entries()
+            .iter()
+            .all(|entry| matches!(entry.reason(), StylxUnsupportedReason::MalformedCim(_)))
+    );
+}
+
+#[test]
+fn field_limits_measure_utf8_returned_by_sqlite() {
+    let fixture = TempStylx::new_file();
+    let db = Connection::open(fixture.path()).unwrap();
+    db.execute_batch("PRAGMA encoding = 'UTF-16le';").unwrap();
+    db.execute_batch(include_str!("fixtures/stylx/items-schema.sql"))
+        .unwrap();
+    let encoding: String = db.query_row("PRAGMA encoding", [], |r| r.get(0)).unwrap();
+    assert_eq!(encoding, "UTF-16le");
+    drop(db);
+    fixture.insert(
+        1,
+        &"色".repeat(1500),
+        include_str!("fixtures/stylx/fixed-rgb.json"),
+        "wide",
+    );
+    assert!(matches!(
+        read_stylx(fixture.path()),
+        Err(StylxError::ItemFieldTooLarge {
+            field: "NAME",
+            observed: 4500,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn content_terminator_is_optional_but_must_be_unique_and_final() {
+    let fixture = TempStylx::empty();
+    let body = include_str!("fixtures/stylx/fixed-rgb.json");
+    fixture.insert(1, "terminated", &format!("{body}\0"), "one");
+    fixture.insert(2, "repeated", &format!("{body}\0\0"), "two");
+    fixture.insert(3, "embedded", &format!("{body}\0 "), "three");
+    let catalog = read_stylx(fixture.path()).unwrap();
+    assert_eq!(catalog.ramps().len(), 1);
+    assert_eq!(catalog.ramps()[0].name(), "terminated");
+    assert_eq!(catalog.unsupported_entries().len(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn accepts_directory_aliases_but_rejects_a_symlink_as_input() {
+    use std::os::unix::fs::symlink;
+    let fixture = TempStylx::new();
+    let directory = fixture.path().parent().unwrap();
+    let alias = directory.join("directory");
+    let link = directory.join("file");
+    symlink(".", &alias).unwrap();
+    symlink(fixture.path(), &link).unwrap();
+    let catalog = read_stylx(alias.join("fixture.stylx"));
+    let refused = read_stylx(&link);
+    fs::remove_file(alias).unwrap();
+    fs::remove_file(link).unwrap();
+    assert_eq!(catalog.unwrap().ramps().len(), 1);
+    assert!(matches!(refused, Err(StylxError::Input(_))));
 }

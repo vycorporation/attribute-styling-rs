@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Keep typed scalar identities distinct from the restricted numeric projection used for breaks.
+
 use std::{cmp::Ordering, collections::BTreeMap};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};

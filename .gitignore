@@ -1,2 +1,6 @@
+# Audit model: ChatGPT (GPT-6.3 Astra, Max)
+# Audit date: 2026-12-25
+# Exclude local Cargo builds and in-tree worktrees from release inputs.
+
 /target/
 /.worktrees/

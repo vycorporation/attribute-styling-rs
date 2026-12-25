@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Filter ordered records, resolve a shared legend and return assignments in the selected order.
+
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
@@ -515,10 +520,8 @@ fn resolve_numeric(
                 ramp_position: None,
             }),
             Some(value) => {
-                let index = upper_bounds
-                    .iter()
-                    .position(|upper| value <= *upper)
-                    .ok_or(StylingError::UnrepresentableNumericRange)?;
+                // Validated bounds cover the maximum. Equality stays in the lower class.
+                let index = upper_bounds.partition_point(|upper| *upper < value);
                 Ok(FeatureStyleAssignment {
                     feature_id: feature.feature_id().to_owned(),
                     class_index: Some(index),
@@ -697,53 +700,30 @@ fn equal_interval_breaks(sorted: &[f64], classes: usize) -> Vec<f64> {
     bounds
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn quantile_breaks(sorted: &[f64], classes: usize) -> Vec<f64> {
-    if sorted[0].total_cmp(sorted.last().expect("non-empty")) == Ordering::Equal {
-        return vec![sorted[0]];
-    }
-    let mut groups = Vec::<(f64, usize)>::new();
-    for value in sorted {
-        match groups.last_mut() {
-            Some((last, count)) if last.total_cmp(value) == Ordering::Equal => *count += 1,
-            _ => groups.push((*value, 1)),
-        }
-    }
-    let cumulative = groups
-        .iter()
-        .scan(0_usize, |total, (value, count)| {
-            *total += count;
-            Some((*value, *total))
-        })
-        .collect::<Vec<_>>();
-    let mut breaks = Vec::<f64>::new();
+    // Work in units of 1/classes of an observation. Even a full usize population
+    // multiplied by the class cap fits in u128, including on 64-bit hosts.
+    let denominator = classes as u128;
+    let mut breaks = Vec::with_capacity(classes);
     for index in 1..classes {
-        let target = index as f64 * sorted.len() as f64 / classes as f64;
-        let closest = cumulative
-            .iter()
-            .min_by(|(_, left), (_, right)| {
-                let left_distance = (*left as f64 - target).abs();
-                let right_distance = (*right as f64 - target).abs();
-                left_distance
-                    .total_cmp(&right_distance)
-                    .then_with(|| left.cmp(right))
-            })
-            .expect("at least one value")
-            .0;
-        if breaks
-            .last()
-            .is_none_or(|last| last.total_cmp(&closest) != Ordering::Equal)
-        {
-            breaks.push(closest);
-        }
+        let target = index as u128 * sorted.len() as u128;
+        // The rank immediately below the target belongs to its covering tie group.
+        let rank = usize::try_from((target - 1) / denominator).expect("rank below population");
+        let pivot = sorted[rank];
+        let before = sorted.partition_point(|v| *v < pivot);
+        let through = sorted.partition_point(|v| *v <= pivot);
+        let left = target - before as u128 * denominator;
+        let right = through as u128 * denominator - target;
+        // Zero is not a cumulative boundary. Prefer the lower count on a tie.
+        let closest = if before != 0 && left <= right {
+            sorted[before - 1]
+        } else {
+            pivot
+        };
+        breaks.push(closest);
     }
-    let maximum = *sorted.last().expect("non-empty");
-    if breaks
-        .last()
-        .is_none_or(|last| last.total_cmp(&maximum) != Ordering::Equal)
-    {
-        breaks.push(maximum);
-    }
+    breaks.push(*sorted.last().expect("non-empty"));
+    breaks.dedup();
     breaks
 }
 

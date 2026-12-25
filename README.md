@@ -1,3 +1,6 @@
+<!-- Audit model: ChatGPT (GPT-6.3 Astra, Max) -->
+<!-- Audit date: 2026-12-25 -->
+
 # attribute-styling
 
 `attribute-styling` is a renderer-neutral Rust library for filtering typed
@@ -153,13 +156,15 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 git diff --check
 ```
 
-Run `cargo test --no-default-features` to prove the SQLite adapter remains
-absent from the dependency-neutral default build.
+Run `cargo test --no-default-features` to exercise the core without the SQLite adapter.
+Use `cargo tree --locked --no-default-features -e normal` to check its dependency boundary.
+The optional [real style test](docs/stylx.md#external-validation) needs a separately supplied database.
+For transported plans, enable `serde_json/float_roundtrip` when reading JSON so adjacent bounds and sampled colors survive decoding.
 
 Ordinary development and release validation use the exact Rust 1.97.1
 toolchain declared in `rust-toolchain.toml`.
-The crate's MSRV is Rust 1.92 so it remains consumable by the current
-`vycorporation/rerun` 0.34 workspace.
+The minimum supported Rust version for this crate is 1.92.
+Consumer workspaces may require a newer compiler.
 The crate uses Rust 2024, forbids unsafe Rust, and is licensed under either
 Apache-2.0 or MIT.
 

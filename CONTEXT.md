@@ -1,3 +1,6 @@
+<!-- Audit model: ChatGPT (GPT-6.3 Astra, Max) -->
+<!-- Audit date: 2026-12-25 -->
+
 # attribute-styling Context
 
 ## Repository role
@@ -16,8 +19,8 @@ pixels and GPU primitives.
 - **Classifier**: a named rule that assigns compatible values to classes.
 - **Class break**: a declared boundary with explicit inclusivity semantics.
 - **Color ramp**: ordered or qualitative colors sampled by a named policy.
-- **Resolved style plan**: immutable feature assignments, colors, visual
-  channels, breaks, and legend entries.
+- **Resolved style plan**: immutable filter outcomes, assignments, colors, breaks, legend entries and optional normalization metadata.
+  Consumers own line widths, layer opacity and drawing.
 - **Consumer adapter**: code owned by a caller that translates its storage and
   renderer types at the crate boundary.
 
@@ -37,7 +40,8 @@ their native public types or runtime dependencies.
 
 ## Invariants
 
-- Public construction is validated and fallible.
+- Records and finite scalars validate at construction.
+  Specifications are ordinary data and are checked during evaluation or resolution.
 - Numerical classification never accepts NaN or infinity.
 - Identical ordered input and a validated specification produce identical
   assignments, breaks, colors, and legend order.

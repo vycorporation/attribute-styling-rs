@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Verify clipped positions, original-unit ticks and frozen colors through the public resolver.
+
 #![allow(clippy::float_cmp)]
 use attribute_styling::{AttributeValue, FeatureRecord, StyleSpec, resolve_style};
 use serde_json::json;
@@ -429,4 +434,30 @@ fn normalized_custom_ramp_round_trips_through_json_text() {
     let json = serde_json::to_string(&plan).unwrap();
     let decoded: attribute_styling::ResolvedStylePlan = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, plan);
+}
+
+#[test]
+fn sample_sigma_applies_large_multipliers_in_representable_units() {
+    let plan = resolve(
+        &[Some(-0.25), Some(0.25)],
+        json!({"kind":"standard_deviation","deviations":f64::MAX}),
+        "linear",
+    );
+    let domain = plan.normalization().unwrap();
+    let expected = f64::MAX * 0.5_f64.sqrt() * 0.5;
+    assert!((domain.maximum() / expected - 1.0).abs() <= f64::EPSILON);
+    assert_eq!(domain.minimum(), -domain.maximum());
+}
+
+#[test]
+fn frozen_sample_sigma_requires_two_colored_observations() {
+    let plan = resolve(
+        &[Some(2.0), Some(2.0), None],
+        json!({"kind":"standard_deviation","deviations":1.0}),
+        "linear",
+    );
+    let mut value = serde_json::to_value(&plan).unwrap();
+    value["assignments"][1]["color"] = serde_json::Value::Null;
+    value["assignments"][1]["ramp_position"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<attribute_styling::ResolvedStylePlan>(value).is_err());
 }
