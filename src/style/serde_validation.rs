@@ -8,7 +8,7 @@ use serde::{
 };
 
 use super::{FeatureStyleAssignment, FilterOutcome, ResolvedStylePlan, StyleClass};
-use crate::{MAXIMUM_CLASSES, Rgba};
+use crate::{MAXIMUM_CLASSES, NumericDomain, Rgba};
 
 #[derive(Deserialize)]
 #[serde(rename = "StyleClass")]
@@ -110,8 +110,6 @@ impl TryFrom<UncheckedPlan> for ResolvedStylePlan {
     }
 }
 
-// Exact equality is intentional: the producer assigns the exact midpoint.
-#[allow(clippy::float_cmp)]
 fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
     if plan.filter_outcomes.is_empty() || plan.assignments.is_empty() {
         return Err("resolved plans require input outcomes and selected assignments");
@@ -146,6 +144,12 @@ fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
             return Err("numerical classes must have contiguous, increasing bounds");
         }
     }
+    validate_assignments(plan, numeric)
+}
+
+// Exact equality is intentional: the producer assigns the exact midpoint.
+#[allow(clippy::float_cmp)]
+fn validate_assignments(plan: &ResolvedStylePlan, numeric: bool) -> Result<(), &'static str> {
     let mut identities = BTreeSet::new();
     for outcome in &plan.filter_outcomes {
         if !identities.insert(outcome.feature_id.as_str()) {
@@ -159,6 +163,8 @@ fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
     if selected.clone().count() != plan.assignments.len() {
         return Err("assignments must cover exactly the selected features");
     }
+    let mut occupied = vec![false; plan.classes.len()];
+    let mut colored = 0_usize;
     for (outcome, assignment) in selected.zip(&plan.assignments) {
         if outcome.feature_id != assignment.feature_id {
             return Err("assignments must preserve selected feature identity and order");
@@ -176,6 +182,7 @@ fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
         if assignment.color.is_none() {
             continue;
         }
+        colored += 1;
         if plan.classes.is_empty() {
             if assignment.ramp_position.is_none() {
                 return Err("unclassified colored assignments require continuous positions");
@@ -183,18 +190,34 @@ fn validate_plan(plan: &ResolvedStylePlan) -> Result<(), &'static str> {
         } else {
             let class = assignment
                 .class_index
-                .and_then(|index| plan.classes.get(index));
-            if class.is_none_or(|class| Some(class.color) != assignment.color) {
+                .and_then(|index| plan.classes.get(index))
+                .ok_or("classified assignments must reference a class")?;
+            if Some(class.color) != assignment.color {
                 return Err("classified assignments must reference their class and color");
             }
+            occupied[class.index] = true;
         }
     }
-    if !plan
-        .assignments
-        .iter()
-        .any(|assignment| assignment.color.is_some())
-    {
+    // Every numeric classifier starts at its observed minimum. Later numeric
+    // intervals may be empty, but categories only exist for observed values.
+    if numeric && !occupied[0] {
+        return Err("the first numeric class must contain the observed minimum");
+    }
+    if !numeric && occupied.contains(&false) {
+        return Err("every non-numeric class must have an assignment");
+    }
+    if colored == 0 {
         return Err("resolved plans require at least one styled value");
+    }
+    if colored < 2
+        && plan.normalization.as_ref().is_some_and(|normalization| {
+            matches!(
+                normalization.policy().domain,
+                NumericDomain::StandardDeviation { .. }
+            )
+        })
+    {
+        return Err("sample standard deviation requires at least two styled values");
     }
     Ok(())
 }

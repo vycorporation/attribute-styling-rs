@@ -15,7 +15,8 @@ default = []
 stylx = ["dep:rusqlite", "dep:serde_json"]
 
 [dependencies]
-colorous = "1.0.16"
+# The versioned ramp catalog promises this exact implementation to consumers.
+colorous = "=1.0.16"
 rusqlite = { version = "0.37.0", default-features = false, features = ["bundled"], optional = true }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["float_roundtrip"], optional = true }

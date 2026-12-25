@@ -312,8 +312,19 @@ fn sigma_domain(sorted: &[f64], deviations: f64) -> Result<(f64, f64), StylingEr
         m2 += delta * (value - mean);
     }
     let sigma = (m2.max(0.0) / (sorted.len() - 1) as f64).sqrt();
-    let lower_offset = mean - deviations * sigma;
-    let upper_offset = mean + deviations * sigma;
+    let radius = deviations * sigma;
+    if radius.is_infinite() && scale < 1.0 {
+        // A small unit scale can bring an overflowing normalized radius back
+        // into range. Scale the multiplier first, keeping tiny samples usable.
+        let center = mean.mul_add(scale, origin);
+        let half_width = (deviations * scale) * sigma;
+        if !half_width.is_finite() {
+            return Err(StylingError::InvalidNormalization);
+        }
+        return Ok((center - half_width, center + half_width));
+    }
+    let lower_offset = mean - radius;
+    let upper_offset = mean + radius;
     // Check remaining headroom before adding a tiny offset to a large origin:
     // rounded addition could otherwise conceal a mathematically overflowing bound.
     let upper_budget = if origin >= 0.0 {

@@ -616,3 +616,72 @@ fn colliding_typed_categories_have_distinct_stable_labels() {
     assert!(labels.contains("text:\"signed:1\""));
     assert!(labels.contains("unrelated"));
 }
+
+#[test]
+fn quantile_large_population_preserves_exact_targets_and_tie_direction() {
+    let values = (0..=u16::MAX).map(f64::from).collect::<Vec<_>>();
+    let plan = resolve_style(
+        &records(&values),
+        &viridis(Classification::Numeric {
+            attribute: "length".into(),
+            classifier: Classifier::Quantile { classes: 4096 },
+        }),
+    )
+    .unwrap();
+    assert_eq!(plan.effective_class_count(), 4096);
+    for (i, assignment) in plan.assignments().iter().enumerate() {
+        assert_eq!(assignment.class_index(), Some(i / 16));
+    }
+    let tied = resolve_style(
+        &records(&[1.0, 2.0, 2.0, 3.0]),
+        &viridis(Classification::Numeric {
+            attribute: "length".into(),
+            classifier: Classifier::Quantile { classes: 2 },
+        }),
+    )
+    .unwrap();
+    assert_eq!(tied.classes()[0].upper_bound(), Some(1.0));
+}
+
+#[test]
+fn quantile_agrees_with_an_exhaustive_cumulative_count_search() {
+    // Every possible pattern of ties between eight consecutive observations.
+    for mask in 0_u32..128 {
+        let mut values = vec![0.0];
+        let mut cumulative = Vec::new();
+        for i in 1..8 {
+            if mask & (1 << (i - 1)) != 0 {
+                cumulative.push(i);
+            }
+            values.push(f64::from(u32::try_from(cumulative.len()).unwrap()));
+        }
+        cumulative.push(8_usize);
+        for classes in 1..=10 {
+            let mut expected = (1..=classes)
+                .map(|i| {
+                    let end = cumulative
+                        .iter()
+                        .copied()
+                        .min_by_key(|end| (end * classes).abs_diff(i * values.len()))
+                        .unwrap();
+                    values[end - 1]
+                })
+                .collect::<Vec<_>>();
+            expected.dedup();
+            let plan = resolve_style(
+                &records(&values),
+                &viridis(Classification::Numeric {
+                    attribute: "length".into(),
+                    classifier: Classifier::Quantile { classes },
+                }),
+            )
+            .unwrap();
+            let actual = plan
+                .classes()
+                .iter()
+                .map(|class| class.upper_bound().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(actual, expected, "mask {mask}, classes {classes}");
+        }
+    }
+}

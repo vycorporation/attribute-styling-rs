@@ -260,3 +260,18 @@ fn color_stop_deserialization_runs_constructor_validation() {
     let decoded: attribute_styling::ColorStop = serde_json::from_str(&encoded).unwrap();
     assert_eq!(decoded, valid);
 }
+
+#[test]
+fn plans_cannot_lose_the_observed_minimum_or_a_whole_category() {
+    for mut value in [
+        numeric_plan(),
+        serde_json::to_value(plan(Classification::Categorical {
+            attribute: "value".into(),
+        }))
+        .unwrap(),
+    ] {
+        value["assignments"][0]["class_index"] = Value::Null;
+        value["assignments"][0]["color"] = Value::Null;
+        assert!(serde_json::from_value::<ResolvedStylePlan>(value).is_err());
+    }
+}
