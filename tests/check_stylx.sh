@@ -45,4 +45,4 @@ if [ "$plain" != "$with_stylx" ]; then
     echo "stylx changed serde_json features from $plain to $with_stylx" >&2
     exit 1
 fi
-cargo test --manifest-path "$manifest" --frozen --features stylx --test stylx_contract "$@"
+cargo test --target-dir "$work/target" --manifest-path "$manifest" --frozen --features stylx --test stylx_contract "$@"
