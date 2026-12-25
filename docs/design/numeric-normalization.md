@@ -29,6 +29,10 @@ exact-integer conversion and nonfinite-attribute rejection still apply.
   nonconstant domains fail instead of becoming infinity or invented ties. This is continuous normalization,
   not a standard-deviation discrete classifier.
 
+A multiplier can overflow when applied to a scaled sample deviation even when the final radius fits in the original units.
+In that case the resolver restores the unit scale before multiplying by sigma.
+Non-finite final bounds remain errors.
+
 Linear mapping uses the effective domain; log uses natural logarithms and
 requires **all** selected non-null values and domain endpoints to be positive.
 There is no implicit shift or silent omission of nonpositive values. Values
@@ -49,6 +53,7 @@ not reconstructed from observed assignments. No quantization/classes are added.
 Deserialization validates finite ordered bounds, policy parameters, explicit
 bounds agreement, log positivity, continuous ramp validity, absence of discrete
 classes, and agreement of each colored assignment with its stored ramp position.
+A sample-deviation domain also requires two or more non-null assignments in the decoded plan.
 It does not attest original observations or reconstruct a statistical domain
 from absent source data. Old plans omit the optional field entirely.
 

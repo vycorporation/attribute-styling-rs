@@ -6,6 +6,8 @@
 `d3-scale-chromatic` schemes. Version 1.0.16 supplies all 48 presets exposed
 by `colorous_1_0_16_catalog_v1` and supports Rust versions older than this
 repository's MSRV.
+The manifest requires exactly 1.0.16 so downstream resolution preserves the implementation named by the catalog identity.
+A later implementation needs a separate color and metadata review.
 
 Its types remain private. Public specifications and resolved plans use
 crate-owned `BuiltInRamp`, `BuiltInRampKind`, `ColorRamp`, and `Rgba` types,

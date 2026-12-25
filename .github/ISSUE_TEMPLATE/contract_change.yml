@@ -1,7 +1,7 @@
 name: Contract change
 description: Propose a filter, classifier, ramp, channel, or plan change.
 title: "[Contract]: "
-labels: ["contract"]
+labels: ["enhancement"]
 body:
   - type: textarea
     id: need

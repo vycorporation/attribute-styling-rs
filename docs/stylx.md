@@ -36,19 +36,21 @@ normal but is not relied upon; the reader independently rejects duplicate
 supported names or keys. Only `CLASS = 2` color-ramp rows are inspected, in
 ascending `ID` order.
 
-`CONTENT` must be UTF-8 SQLite TEXT containing one JSON object. A single
-trailing NUL used by observed ArcGIS Pro style files is accepted as storage
-termination; embedded or repeated trailing NULs are malformed. Binary or
-compressed blobs are reported as unsupported and are never decoded.
+`CONTENT` must be SQLite TEXT that yields one UTF-8 JSON object.
+The reader accepts a single trailing NUL as a storage terminator, as observed in ArcGIS Pro files.
+Embedded or repeated trailing NULs are malformed.
+The reader reports binary or compressed blobs as unsupported without decoding them.
 Invalid UTF-8 in SQLite TEXT fields used by the reader (`CATEGORY`, `NAME`,
 `CONTENT`, or `KEY`) fails inspection with `StylxError::Database` rather than
 panicking or replacing malformed bytes.
 
 ## Supported CIM subset
 
-The root object must be `CIMFixedColorRamp`. Its `colors` must be a non-empty
-ordered list of `CIMRGBColor` objects. `arrangement` may be absent or
-`"Default"`.
+The root object must be `CIMFixedColorRamp`.
+The ramp, its colors and optional profiles must be JSON objects with unique field names.
+A repeated member or a positional array in place of one of these objects makes a fixed ramp malformed.
+The `colors` array must contain at least one `CIMRGBColor` object and preserves source order.
+The `arrangement` field may be absent or `"Default"`.
 
 Each RGB color contains exactly four finite values:
 
@@ -80,11 +82,14 @@ caller can build a complete inspection report.
 
 ## Read-only and resource contract
 
-Before SQLite is opened, the reader rejects symlinks, non-regular files,
-files above 16 MiB, non-SQLite headers, and WAL-mode headers. It then opens the
-input with SQLite's read-only flag and uses only compile-time constant SQL.
-It never executes SQL from `CONTENT`, performs network access, or writes the
-database.
+Supply a stable local file in a directory whose contents cannot be replaced during inspection.
+The preliminary size and header checks and the SQLite open are distinct filesystem operations.
+The reader rejects a symlink as the input file, non-regular files, files above 16 MiB, non-SQLite headers and WAL-mode headers.
+It resolves directory aliases, requests a read-only, no-follow SQLite connection and disables trusted schema processing.
+It checks the schema, row count, byte limits and catalog within one read transaction.
+Text limits apply to the UTF-8 bytes SQLite returns, including any trailing terminator.
+Binary fields are bounded by their raw byte length.
+The reader never executes SQL from `CONTENT`, performs network access or writes the database.
 
 The fixed limits are:
 
@@ -98,7 +103,7 @@ fixed colors              4,096 per ramp
 
 The synthetic tests set the file read-only, attest its bytes before and after
 inspection, and verify that no journal, WAL, or shared-memory sidecar appears.
-They also cover every resource limit and rejection family.
+They exercise size limits, malformed entries, duplicate names, encoding differences and schema changes.
 
 ## External validation
 

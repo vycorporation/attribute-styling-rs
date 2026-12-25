@@ -23,6 +23,16 @@ Every child or membership literal is evaluated for validity even after the
 Boolean result is determined; short circuit does not hide invalid operands.
 Filter outcomes remain in input order. Excluded features do not participate in
 classification or assignments.
+An empty membership list never matches an existing field.
+Null compares equal to null and is incompatible with non-null operands.
+Integer-only comparisons retain the full signed and unsigned ranges.
+Projection to floating point accepts integer magnitudes through `2^53`, inclusive.
+Callers constructing filter trees directly should bound nesting because tree traversal and drop are recursive.
+
+Empty input returns `EmptyInput` and filtering out every record returns `EmptySelection`.
+Single styling colors every selected record.
+In every attribute-based mode a selected null retains its identity without a class, position or color.
+An entirely null selection returns `EmptyNumericInput`, including for categorical styling.
 
 ## Numerical boundaries
 
@@ -50,6 +60,9 @@ selects the cumulative tied-value boundary nearest each population target,
 preferring the lower cumulative boundary on an exact distance tie. Duplicate
 boundaries are removed, so the effective class count may be smaller than the
 request.
+The resolver compares integer population distances after scaling by the requested count.
+It searches the two ends of each tie group in sorted values without building a separate cumulative table.
+With `n` observations and `k` requested classes, break selection after sorting costs `O(k log n)` and assignment costs `O(n log k)`.
 
 Manual classification accepts strictly increasing, finite inclusive upper
 bounds. The first bound must be at or above the observed minimum, and the final
@@ -127,6 +140,10 @@ requires position `0.5`. Custom color-stop construction and deserialization
 enforce the same finite-position contract. Class and legend collections are
 limited to 4,096 entries during deserialization, before an unbounded collection
 can be allocated.
+The first numeric interval must have an assignment because it includes the observed minimum.
+Other numeric intervals may be empty.
+Each category must occur at least once.
+A normalized sample-deviation plan must retain at least two non-null assignments.
 
 Stored labels are preserved and must agree between classes and the legend.
 They are not regenerated from decoded bounds, because a serialization format

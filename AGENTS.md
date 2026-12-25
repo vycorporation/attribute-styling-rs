@@ -67,8 +67,8 @@ Third-party palette types must remain private.
 Prefer small, maintained Rust dependencies. Review license and maintenance
 evidence before adding one.
 
-`colorous` 1.0.16 is the private Apache-2.0 implementation behind the initial
-Viridis ramp. Do not expose its types.
+`colorous` 1.0.16 is the private Apache-2.0 implementation behind the 48 named presets and the Viridis convenience variant.
+Keep its types private and preserve the exact manifest constraint for this catalog.
 
 ## Consumer boundaries
 
