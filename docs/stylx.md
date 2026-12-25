@@ -68,6 +68,12 @@ observed floating serialization residue while rejecting a color that would
 require lossy quantization. For example, alpha `80` maps exactly to `204`,
 while alpha `50` would map to `127.5` and is rejected.
 
+The adapter uses the original JSON number text to round each channel to binary64 before applying these checks.
+In a well-formed RGB color, a finite channel outside the allowed range yields `InvalidColorChannel`, even when it rounds to `f64::MAX`.
+A number that overflows binary64, a nonnumeric value or a channel count other than four yields `MalformedCim`.
+The `stylx` feature requests only the default `serde_json` features, so other readers keep their chosen floating-point behavior.
+For [serialized style plans](classification.md#serialized-plans), readers using `serde_json` must explicitly enable `float_roundtrip` to preserve adjacent bounds and sampled colors.
+
 `colorSpace` may be absent or exactly
 `{"type":"CIMICCColorSpace","url":"Default RGB"}`. Any other ICC URL or color
 space is profile-dependent and unsupported.
@@ -107,6 +113,10 @@ fixed colors              4,096 per ramp
 The synthetic tests set the file read-only, attest its bytes before and after
 inspection, and verify that no journal, WAL, or shared-memory sidecar appears.
 They exercise size limits, malformed entries, duplicate names, encoding differences and schema changes.
+
+The plan tests enable exact JSON float decoding as a development dependency.
+Run `tests/check_stylx.sh` on a POSIX host to compare the normal JSON features with and without `stylx` and run the adapter tests without that development dependency.
+To include the external test, set `STYLX_REAL_FIXTURE` to the absolute input path and run `tests/check_stylx.sh -- --include-ignored`.
 
 ## External validation
 

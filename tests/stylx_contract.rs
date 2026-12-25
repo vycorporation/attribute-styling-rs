@@ -109,6 +109,13 @@ impl TempStylx {
             )
             .expect("insert fixture row");
     }
+
+    fn insert_channels(&self, id: i64, name: &str, channels: &str) {
+        let content = format!(
+            r#"{{"type":"CIMFixedColorRamp","colors":[{{"type":"CIMRGBColor","values":[{channels}]}}]}}"#
+        );
+        self.insert(id, name, &content, name);
+    }
 }
 
 impl Drop for TempStylx {
@@ -187,6 +194,80 @@ fn reads_supported_fixed_rgb_and_reports_unsupported_ramps_without_writing() {
         catalog.unsupported_entries()[0].reason(),
         &StylxUnsupportedReason::UnsupportedRampType("CIMMultipartColorRamp".to_owned())
     );
+}
+
+#[test]
+fn channel_tolerance_uses_the_original_json_numbers() {
+    let fixture = TempStylx::empty();
+    // A one-ulp decoding error flips each of these tolerance decisions.
+    let valid = r#"{"type":"CIMFixedColorRamp","colors":[
+        {"type":"CIM\u0052GBColor","v\u0061lues":[1.0000000009999999,1.9999999990000001,3.9999999990000004,8e1]},
+        {"values":[-0,2.55E+2,3,1.9607843133333338],"type":"CIMRGBColor"}
+    ]}"#;
+    fixture.insert(1, "within", valid, "within");
+    for (id, name, channels) in [
+        (2, "outside-rgb", "0.9999999989999999,2,3,80"),
+        (3, "outside-alpha", "1,2,3,0.39215686235294117"),
+        (4, "quoted", r#""1",2,3,80"#),
+        (5, "overflow", "1e500,2,3,80"),
+        (6, "invalid", "01,2,3,80"),
+    ] {
+        fixture.insert_channels(id, name, channels);
+    }
+
+    let catalog = read_stylx(fixture.path()).unwrap();
+    assert_eq!(catalog.ramps().len(), 1);
+    assert_eq!(
+        catalog.ramps()[0].colors(),
+        &[Rgba::new(1, 2, 4, 204), Rgba::new(0, 255, 3, 5)]
+    );
+    let rejected = catalog.unsupported_entries();
+    assert_eq!(rejected.len(), 5);
+    for entry in &rejected[..2] {
+        assert_eq!(entry.reason(), &StylxUnsupportedReason::InvalidColorChannel);
+    }
+    for entry in &rejected[2..] {
+        assert!(matches!(
+            entry.reason(),
+            StylxUnsupportedReason::MalformedCim(_)
+        ));
+    }
+}
+
+#[test]
+fn distinguishes_finite_extremes_from_malformed_channels() {
+    // Ordinary JSON float decoding can report overflow for this finite value.
+    const LIMIT: &str = "1.797693134862315708e308";
+    assert_eq!(LIMIT.parse::<f64>().unwrap().to_bits(), f64::MAX.to_bits());
+    let fixture = TempStylx::empty();
+    for (id, name, channels) in [
+        (1, "rgb", format!("{LIMIT},2,3,80")),
+        (2, "alpha", format!("1,2,3,-{LIMIT}")),
+        (
+            3,
+            "overflow",
+            format!("{LIMIT},1.7976931348623159e308,3,80"),
+        ),
+        (4, "nested", format!("{LIMIT},[2],3,80")),
+        (5, "quoted", format!(r#"{LIMIT},"2",3,80"#)),
+        (6, "missing", format!("{LIMIT},2,3")),
+    ] {
+        fixture.insert_channels(id, name, &channels);
+    }
+
+    let catalog = read_stylx(fixture.path()).unwrap();
+    assert!(catalog.ramps().is_empty());
+    let rejected = catalog.unsupported_entries();
+    assert_eq!(rejected.len(), 6);
+    for entry in &rejected[..2] {
+        assert_eq!(entry.reason(), &StylxUnsupportedReason::InvalidColorChannel);
+    }
+    for entry in &rejected[2..] {
+        assert!(matches!(
+            entry.reason(),
+            StylxUnsupportedReason::MalformedCim(_)
+        ));
+    }
 }
 
 #[test]

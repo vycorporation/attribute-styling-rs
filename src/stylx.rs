@@ -518,7 +518,7 @@ fn parse_fixed_ramp(content: &str) -> Result<Vec<Rgba>, StylxUnsupportedReason> 
     if header.kind != "CIMFixedColorRamp" {
         return Err(StylxUnsupportedReason::UnsupportedRampType(header.kind));
     }
-    let ramp = serde_json::from_str::<CimFixedColorRamp>(content)
+    let ramp = decode_fixed_ramp(content)
         .map_err(|error| StylxUnsupportedReason::MalformedCim(error.to_string()))?;
     if ramp.kind != header.kind {
         return Err(StylxUnsupportedReason::MalformedCim(
@@ -545,6 +545,58 @@ fn parse_fixed_ramp(content: &str) -> Result<Vec<Rgba>, StylxUnsupportedReason> 
         });
     }
     ramp.colors.into_iter().map(convert_color).collect()
+}
+
+// The header pass has checked JSON syntax. The strict fixed-ramp schema admits
+// numbers only in the ordered channel arrays. Parse them from their original
+// text so the reader's float_roundtrip setting cannot change channel decisions.
+fn decode_fixed_ramp(content: &str) -> Result<CimFixedColorRamp, serde_json::Error> {
+    use serde::de::{Error, IgnoredAny};
+    use std::borrow::Cow;
+
+    let mut schema_input = Cow::Borrowed(content.as_bytes());
+    let mut numbers = Vec::new();
+    let mut json = content;
+    let mismatch = || serde_json::Error::custom("unexpected CIM channel count");
+    while let Some(start) = json.find(|ch| matches!(ch, '"' | '-' | '0'..='9')) {
+        let rest = &json[start..];
+        // Let the JSON reader find the entire token, including string escapes
+        // and signed exponents. Only the original number text is converted.
+        let mut scalar = serde_json::Deserializer::from_str(rest).into_iter::<IgnoredAny>();
+        scalar.next().ok_or_else(mismatch)??;
+        let (token, remaining) = rest.split_at(scalar.byte_offset());
+        json = remaining;
+        if token.starts_with('"') {
+            continue;
+        }
+        let value = token.parse::<f64>().map_err(serde_json::Error::custom)?;
+        // The default decoder can overflow on a finite value near f64::MAX.
+        // Give only that number a same-width numeric placeholder for Serde's
+        // type and duplicate checks. Keep the positions of later errors intact.
+        if value.abs() > 255.0 && value.is_finite() && serde_json::from_str::<f64>(token).is_err() {
+            let end = content.len() - remaining.len();
+            let slot = &mut schema_input.to_mut()[end - token.len()..end];
+            slot.fill(b' ');
+            slot[0] = b'0';
+        }
+        numbers.push(value);
+    }
+
+    let mut ramp: CimFixedColorRamp = serde_json::from_slice(&schema_input)?;
+    let mut channels = ramp
+        .colors
+        .iter_mut()
+        .flat_map(|CimObject(c)| &mut c.values);
+    for value in numbers {
+        if !value.is_finite() {
+            return Err(serde_json::Error::custom("number out of range"));
+        }
+        *channels.next().ok_or_else(mismatch)? = value;
+    }
+    if channels.next().is_some() {
+        return Err(mismatch());
+    }
+    Ok(ramp)
 }
 
 fn convert_color(CimObject(color): CimObject<CimRgbColor>) -> Result<Rgba, StylxUnsupportedReason> {
