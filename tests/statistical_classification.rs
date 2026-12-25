@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Compare weighted Jenks partitions with exhaustive costs and check population sigma cuts.
+
 use attribute_styling::{
     AttributeValue, Classification, Classifier, ColorRamp, FeatureRecord, StyleSpec, resolve_style,
 };

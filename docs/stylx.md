@@ -1,3 +1,6 @@
+<!-- Audit model: ChatGPT (GPT-6.3 Astra, Max) -->
+<!-- Audit date: 2026-12-25 -->
+
 # Read-only `.stylx` fixed RGB ramps
 
 The optional `stylx_fixed_rgb_v1` adapter reads a narrow subset of an ArcGIS

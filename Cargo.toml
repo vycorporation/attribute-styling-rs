@@ -1,3 +1,7 @@
+# Audit model: ChatGPT (GPT-6.3 Astra, Max)
+# Audit date: 2026-12-25
+# Keep SQLite and runtime JSON support behind the optional stylx adapter.
+
 [package]
 name = "attribute-styling"
 version = "0.2.0"

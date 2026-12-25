@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Select a bounded decimal step and extend it to cover both observed endpoints.
+
 use crate::model::canonicalize_zero;
 use crate::{FiniteF64, MAXIMUM_CLASSES, StylingError};
 

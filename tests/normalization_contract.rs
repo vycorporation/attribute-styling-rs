@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Verify clipped positions, original-unit ticks and frozen colors through the public resolver.
+
 #![allow(clippy::float_cmp)]
 use attribute_styling::{AttributeValue, FeatureRecord, StyleSpec, resolve_style};
 use serde_json::json;

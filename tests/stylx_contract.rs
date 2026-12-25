@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Read synthetic style databases and an opt-in external fixture without modifying the input.
+
 #![cfg(feature = "stylx")]
 
 use std::{

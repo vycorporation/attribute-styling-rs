@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Filter ordered records, resolve a shared legend and return assignments in the selected order.
+
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},

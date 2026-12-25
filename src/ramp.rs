@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Map stable preset names and caller-supplied stops to straight-alpha sRGB samples.
+
 use serde::{Deserialize, Serialize};
 
 use crate::StylingError;

@@ -1,3 +1,7 @@
+# Audit model: ChatGPT (GPT-6.3 Astra, Max)
+# Audit date: 2026-12-25
+# Ask for enough ordered input to reproduce a classification or sampling defect.
+
 name: Bug report
 description: Report incorrect filtering, classification, ramp, or plan behavior.
 title: "[Bug]: "

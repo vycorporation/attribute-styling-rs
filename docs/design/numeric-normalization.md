@@ -1,3 +1,6 @@
+<!-- Audit model: ChatGPT (GPT-6.3 Astra, Max) -->
+<!-- Audit date: 2026-12-25 -->
+
 # Normalized continuous styling
 
 Objective: the shared numeric part of `aries-render-rs` #1/#3 Java renderer

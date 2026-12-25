@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Exercise public class boundaries, tied populations and typed legend identities.
+
 use std::collections::BTreeMap;
 
 use attribute_styling::{

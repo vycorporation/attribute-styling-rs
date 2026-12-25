@@ -1,3 +1,9 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Inspect fixed RGB ramps in a bounded, read-only `SQLite` style database.
+//! Report unsupported rows separately from failures that invalidate the whole catalog.
+
 use std::{
     collections::BTreeSet,
     fs::{self, File},

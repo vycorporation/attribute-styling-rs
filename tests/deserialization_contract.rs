@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Round-trip legitimate plans and mutate individual fields to test the decoding boundary.
+
 use std::collections::BTreeMap;
 
 use attribute_styling::{

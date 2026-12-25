@@ -1,3 +1,6 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
 //! Typed continuous domains and frozen, renderer-neutral legend evidence.
 // Exact equality is intentional for degenerate domains, endpoints and serialized identity.
 #![allow(clippy::float_cmp)]

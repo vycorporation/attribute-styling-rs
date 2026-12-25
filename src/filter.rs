@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Evaluate every operand against one record so a Boolean result cannot conceal invalid data.
+
 use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};

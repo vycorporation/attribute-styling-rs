@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Compare every stable catalog name and its samples with the pinned colorous implementation.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use attribute_styling::{

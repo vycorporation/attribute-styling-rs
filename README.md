@@ -1,3 +1,6 @@
+<!-- Audit model: ChatGPT (GPT-6.3 Astra, Max) -->
+<!-- Audit date: 2026-12-25 -->
+
 # attribute-styling
 
 `attribute-styling` is a renderer-neutral Rust library for filtering typed

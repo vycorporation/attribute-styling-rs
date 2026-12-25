@@ -1,3 +1,6 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
 //! An external crate can exhaustively match the public classification surface.
 //! Keep the matches exhaustive so variant changes require an explicit review
 //! against the crate's pre-1.0 versioning policy.

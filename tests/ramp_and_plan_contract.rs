@@ -1,3 +1,8 @@
+// Audit model: ChatGPT (GPT-6.3 Astra, Max)
+// Audit date: 2026-12-25
+
+//! Verify endpoint sampling, reversal and the correspondence between selection and color.
+
 use std::collections::BTreeMap;
 
 use attribute_styling::{
